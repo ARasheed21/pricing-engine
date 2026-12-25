@@ -73,6 +73,11 @@ def test_every_suggestion_keeps_its_promises(facts: Anything) -> None:
     assert (result.price > facts.price) if total > 0 else (result.price < facts.price)
     assert abs(result.price - facts.price) * 100 >= 3 * facts.price
 
+    # Never further than the rules asked for, except for the rounding.
+    target = facts.price * (100 + total) / 100
+    size = 1 if target < 50 else 5 if target < 200 else 10
+    assert (result.price - target if total > 0 else target - result.price) < size
+
     assert result.price > 0
     exponent = result.price.as_tuple().exponent
     assert isinstance(exponent, int)

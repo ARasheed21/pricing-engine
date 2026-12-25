@@ -76,7 +76,8 @@ class Policy[F: HasPrice]:
     - `groups`: in each group only the first rule that answers counts.
     - `limits`: every band applies at once.
     - `steps`: the price steps, from cheap to expensive.
-    - `messages`: one sentence per code, for the rules, the blocks and `ENGINE_CODES`.
+    - `messages`: one sentence per code, for the rules, the blocks and `ENGINE_CODES`. Only the
+      sentences of rules can have placeholders.
     """
 
     version: str
@@ -95,6 +96,8 @@ class Policy[F: HasPrice]:
         missing = [code for code in ENGINE_CODES if code not in self.messages]
         if missing:
             raise PolicyError(f"messages are missing for: {', '.join(missing)}")
+        for code in ENGINE_CODES:
+            sentence(self.messages, code, {})
         if not (self.min_change_percent.is_finite() and self.min_change_percent > 0):
             raise PolicyError("min_change_percent must be a number above 0")
         if self.lasts <= timedelta(0):
@@ -115,6 +118,17 @@ def _check_steps(steps: tuple[Step, ...]) -> None:
         previous = step.below
 
 
+def sentence(messages: Mapping[str, str], code: str, values: Mapping[str, str | int]) -> str:
+    try:
+        template = messages[code]
+    except KeyError:
+        raise PolicyError(f"The message for {code!r} is missing") from None
+    try:
+        return template.format_map(values)
+    except (LookupError, ValueError, AttributeError, TypeError) as error:
+        raise PolicyError(f"The message for {code!r} can't be filled in: {error!r}") from error
+
+
 @dataclass(frozen=True)
 class Reason:
     code: str
@@ -129,7 +143,7 @@ class Suggestion:
     currency: str
     reasons: tuple[Reason, ...]
     limited_by: tuple[str, ...]
-    """Codes of the bands that stopped the price from moving as far as the rules wanted."""
+    """Codes of the bands that shortened the change."""
     evidence: Literal["good", "limited"]
     """Good: two or more groups of rules point the way the price moves."""
     engine_version: str

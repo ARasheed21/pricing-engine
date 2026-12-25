@@ -84,7 +84,7 @@ else:
 | `groups` | Lists of rules. A rule returns a `Signal` (a change in percent, with a code) or `None`. In each group only the first rule that answers counts, and the groups are added up |
 | `limits` | Functions that return a `Band` with a lowest price, a highest price or both, or `None`. All of them apply |
 | `steps` | How prices are rounded: `Step(below=Decimal(20), size=Decimal("0.50"))` means multiples of 0.50 below 20. The last step has `below=None` |
-| `messages` | One sentence per code. A signal's `values` fill the `{placeholders}` |
+| `messages` | One sentence per code. A signal's `values` fill the `{placeholders}`; the sentences of blocks and of the engine have none |
 | `min_change_percent` | Smaller changes are not worth suggesting. 3 unless you set it |
 | `lasts` | How long a suggestion is good for. 48 hours unless you set it |
 
@@ -97,10 +97,14 @@ that code is used, so test every rule once.
 1. A block stops it.
 2. The rules add up to one percentage. Without an answer the reason is `no_rule`, and when they add
    up to 0 it is `cancelled_out`.
-3. The limits shorten the change. They never turn a raise into a cut, or a cut into a raise: when
-   they leave no room, the reason is `limit`.
-4. The price is rounded inside the limits, half up.
-5. A change that is too small gives `too_small`.
+3. The limits shorten the change. They never make it bigger, and never turn a raise into a cut or a
+   cut into a raise: when they leave no room, the reason is `limit`.
+4. The price is rounded to the nearest step, half up. When that is outside the limits, it goes one
+   step back inside.
+5. A change that is too small, or that rounds away, gives `too_small`.
+
+Rounding can make a change a little bigger than the rules asked for, by less than one step. Choose
+steps that are small compared with the prices, or add a limit on the biggest change.
 
 The answer is a `Suggestion` or a `NoSuggestion` with a reason and its sentence. In a suggestion,
 `limited_by` names the limits that shortened the change, and `evidence` is `"good"` when at least two

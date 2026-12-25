@@ -131,10 +131,40 @@ def test_only_the_tightest_limit_is_named() -> None:
     assert (result.price, result.limited_by) == (D(110), ("tight",))
 
 
-def test_a_limit_can_ask_for_more_than_the_rules() -> None:
-    """The lowest price was set above the current one: a raise goes at least that far."""
-    result = suggest(Facts(D(100), D(5), lowest=D(110)))
-    assert (result.price, result.limited_by) == (D(110), ("lowest_price",))
+@pytest.mark.parametrize(
+    ("price", "percent"),
+    [
+        pytest.param(50, 5, id="halved by hand, a small raise isn't one to 85"),
+        pytest.param(50, 10, id="halved by hand, a raise isn't one to 85"),
+        pytest.param(200, -5, id="doubled by hand, a small cut isn't one to 115"),
+        pytest.param(200, -10, id="doubled by hand, a cut isn't one to 115"),
+    ],
+)
+def test_a_limit_never_makes_a_change_bigger(price: int, percent: int) -> None:
+    assert refuse(Facts(D(price), D(percent), earlier=D(100))).reason == "limit"
+
+
+def test_a_lowest_price_above_the_target_never_makes_a_raise_bigger() -> None:
+    assert refuse(Facts(D(100), D(5), lowest=D(110))).reason == "limit"
+    assert suggest(Facts(D(100), D(10), lowest=D(110))).price == 110
+
+
+def test_a_price_already_at_its_limit() -> None:
+    assert refuse(Facts(D(100), D(-10), lowest=D(100))).reason == "limit"
+    assert refuse(Facts(D(115), D(10), earlier=D(100))).reason == "limit"
+
+
+def test_only_the_tightest_lowest_price_is_named() -> None:
+    policy = replace(
+        POLICY,
+        limits=(
+            lambda facts, now: Band("wide", low=D(85)),
+            lambda facts, now: Band("tight", low=D(90)),
+        ),
+    )
+    result = recommend(Facts(D(100), D(-20)), policy, NOW)
+    assert isinstance(result, Suggestion)
+    assert (result.price, result.limited_by) == (D(90), ("tight",))
 
 
 def test_limits_that_contradict_each_other_leave_nothing() -> None:
@@ -177,6 +207,22 @@ def test_no_step_fits_between_the_limits() -> None:
     """The price may be 102 to 104, and the steps are 100 and 105."""
     policy = replace(POLICY, limits=(lambda facts, now: Band("cap", high=D(104)),))
     assert recommend(Facts(D(102), D(10)), policy, NOW) == NoSuggestion("limit", MESSAGES["limit"])
+
+
+@pytest.mark.parametrize(
+    ("price", "percent"),
+    [("0.30", 10), ("1.01", 5), ("121", 1), ("1.90", -10), ("119", -1)],
+)
+def test_a_step_too_coarse_for_the_change_gives_no_suggestion(price: str, percent: int) -> None:
+    """The nearest step is behind the current price. The next one is much more than was asked."""
+    assert refuse(Facts(D(price), D(percent))).reason == "too_small"
+
+
+def test_an_edge_belongs_to_the_higher_step() -> None:
+    policy = replace(POLICY, steps=(Step(D(55), D(4)), Step(None, D(10))))
+    result = recommend(Facts(D(50), D(10)), policy, NOW)
+    assert isinstance(result, Suggestion)
+    assert result.price == 60
 
 
 def test_a_cut_never_reaches_0() -> None:

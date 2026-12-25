@@ -92,6 +92,12 @@ def test_a_policy_refuses_a_missing_message(code: str) -> None:
         policy(messages={key: text for key, text in MESSAGES.items() if key != code})
 
 
+@pytest.mark.parametrize("code", MESSAGES)
+def test_a_policy_refuses_a_placeholder_that_the_engine_never_fills(code: str) -> None:
+    with pytest.raises(PolicyError, match=code):
+        policy(messages={**MESSAGES, code: "At most {price}."})
+
+
 @pytest.mark.parametrize("percent", ["0", "-1", "NaN", "Infinity"])
 def test_a_policy_refuses_a_smallest_change_that_is_not_above_0(percent: str) -> None:
     with pytest.raises(PolicyError, match="min_change_percent"):
